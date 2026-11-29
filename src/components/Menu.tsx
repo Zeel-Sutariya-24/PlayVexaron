@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 import type { ScoreEntry } from "@/game/storage";
 import { DIFFICULTY } from "@/game/ai";
 import MusicVolumeControl from "./MusicVolumeControl";
@@ -25,12 +26,11 @@ export default function Menu({ spellCount, scores, muted, musicVolume, touch, on
   return (
     <div className="menu">
       <div className="menu-card panel">
-        <div className="menu-topline"><span>VEXARON</span><span>ELEMENTAL ARENA / 01</span></div>
+        <div className="menu-topline"><span>FIRST-PERSON SPELL COMBAT</span><span>ELEMENTAL ARENA / 01</span></div>
         <div className="brand-lockup">
-          <img className="brand-logo" src="/vexaron-mark.png" alt="Vexaron emblem" />
           <div className="brand-copy">
             <p className="brand-kicker">FORGE YOUR ELEMENTAL LEGACY</p>
-            <h1>VEXARON</h1>
+            <Image className="brand-wordmark" src="/vexaron-wordmark.png" alt="VEXARON" width={580} height={155} priority />
           </div>
         </div>
         <p className="tag">Build your loadout. Read the field. Own the next round.</p>

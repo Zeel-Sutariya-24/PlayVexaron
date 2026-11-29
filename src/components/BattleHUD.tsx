@@ -68,6 +68,7 @@ export default function BattleHUD({ hud, touch, online = false, onlineHost = fal
         </div>
         <div className="enemy-box">
           <div className="en-name">
+            <span className={`faction-label ${hud.enemyFaction === "EMBER ORDER" ? "ember" : "frost"}`}>{hud.enemyFaction}</span>
             {hud.enemyName}
             {hud.teamSize > 1 && <span className="squad-count">SQUAD {hud.enemiesAlive}/{hud.teamSize}</span>}
             {hud.eAttune.length > 0 && (
@@ -112,11 +113,12 @@ export default function BattleHUD({ hud, touch, online = false, onlineHost = fal
       )}
 
       <div className="hud-bars">
+        <div className={`faction-label ${hud.playerFaction === "EMBER ORDER" ? "ember" : "frost"}`}>{hud.playerFaction}</div>
         <div className="bar hp">
           <i style={{ width: `${hpPct}%` }} />
           <span>♥ {Math.ceil(hpPct)}</span>
         </div>
-        {hud.teamSize > 1 && <div className="squad-count ally-count">ALLIES {hud.alliesAlive}/{hud.teamSize}</div>}
+        {hud.teamSize > 1 && <div className={`squad-count ally-count ${hud.playerFaction === "EMBER ORDER" ? "ember" : "frost"}`}>ALLIES {hud.alliesAlive}/{hud.teamSize}</div>}
         <div key={"mf" + hud.manaFlash} className={`bar mana ${hud.manaFlash > 0 ? "flash" : ""}`}>
           <i style={{ width: `${Math.max(0, hud.mana)}%` }} />
           <span>✦ {Math.floor(hud.mana)}</span>

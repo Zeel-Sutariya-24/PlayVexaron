@@ -28,7 +28,7 @@ import BookPanel from "./BookPanel";
 import LabPanel from "./LabPanel";
 import Menu from "./Menu";
 import TouchControls from "./TouchControls";
-import { createMatch, joinMatch, leaveMatch, newPeerId, pollMatch, startMatch, syncAsGuest, syncAsHost, type MatchInfo } from "@/game/net";
+import { createMatch, joinMatch, leaveMatch, listPublicMatches, newPeerId, pollMatch, startMatch, syncAsGuest, syncAsHost, type MatchInfo, type PublicRoom } from "@/game/net";
 
 type Screen = "menu" | "lab" | "book" | "loadout" | "battle";
 type Notice = { text: string; kind: "good" | "bad" | "info"; n: number };
@@ -79,6 +79,11 @@ export default function Game() {
   const [loaded, setLoaded] = useState(false);
   const [glError, setGlError] = useState(false);
   const [pvpDialog, setPvpDialog] = useState(false);
+  const [pvpView, setPvpView] = useState<"choose" | "join" | "create">("choose");
+  const [roomVisibility, setRoomVisibility] = useState<"public" | "private">("private");
+  const [publicRooms, setPublicRooms] = useState<PublicRoom[]>([]);
+  const [roomsLoading, setRoomsLoading] = useState(false);
+  const [roomRefresh, setRoomRefresh] = useState(0);
   const [teamDialog, setTeamDialog] = useState(false);
   const [teamSize, setTeamSize] = useState<1 | 2 | 3>(1);
   const [onlineRole, setOnlineRole] = useState<"host" | "guest" | null>(null);
@@ -300,20 +305,25 @@ export default function Game() {
         const peer = peerId.current || (peerId.current = newPeerId());
         const selectedSpells = loadoutIds.map((id) => live.current.spells.find((spell) => spell.id === id)).filter(Boolean) as SpellDef[];
         if (selectedSpells.length !== 5) throw new Error("Choose five available spells before starting the duel.");
-        const room = onlineRole === "host" ? await createMatch(peer, selectedSpells, teamSize) : await joinMatch(peer, joinCode, selectedSpells, teamSize);
+        const room = onlineRole === "host" ? await createMatch(peer, selectedSpells, teamSize, roomVisibility === "public") : await joinMatch(peer, joinCode, selectedSpells, teamSize);
         setMatchRoom(room); startedOnline.current = false;
       } catch (e) { setMatchError(e instanceof Error ? e.message : "Could not create the duel."); }
     };
     void run();
-  }, [joinCode, loadoutIds, onlineRole, startBattle, teamSize]);
+  }, [joinCode, loadoutIds, onlineRole, roomVisibility, startBattle, teamSize]);
 
-  const openPvp = useCallback(() => {
+  const openPvp = useCallback((size: 1 | 2 | 3 = 1) => {
     if (live.current.spells.length < 10) {
       notify(`Forge ${10 - live.current.spells.length} more spells to unlock player duels.`, "bad");
       goScreen("lab");
       return;
     }
-    setPvpDialog(true); setMatchError("");
+    setTeamSize(size);
+    setPvpView("choose");
+    setPublicRooms([]);
+    setJoinCode("");
+    setPvpDialog(true);
+    setMatchError("");
   }, [goScreen, notify]);
 
   const openTeamModes = useCallback(() => {
@@ -324,6 +334,33 @@ export default function Game() {
     }
     setTeamDialog(true);
   }, [goScreen, notify]);
+
+  useEffect(() => {
+    if (!pvpDialog || pvpView !== "join") return;
+    let cancelled = false;
+    let busy = false;
+    const refresh = async () => {
+      if (busy) return;
+      busy = true;
+      setRoomsLoading(true);
+      try {
+        const peer = peerId.current || (peerId.current = newPeerId());
+        const result = await listPublicMatches(peer, teamSize);
+        if (!cancelled) {
+          setPublicRooms(result.rooms);
+          setMatchError("");
+        }
+      } catch (e) {
+        if (!cancelled) setMatchError(e instanceof Error ? e.message : "Could not load public rooms.");
+      } finally {
+        busy = false;
+        if (!cancelled) setRoomsLoading(false);
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 6000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [pvpDialog, pvpView, roomRefresh, teamSize]);
 
   const toggleMute = useCallback(() => {
     setSettings((s) => {
@@ -660,17 +697,31 @@ export default function Game() {
       {pvpDialog && screen === "menu" && (
         <div className="overlay">
           <div className="modal panel pvp-modal">
-            <h2>Online Match</h2>
-            <p className="hint">Choose a team size, then invite a rival with your room code. In squad modes, each human commands an AI-filled team.</p>
-            <div className="modal-btns">
-              <div className="team-size-row">
-                {([1, 2, 3] as const).map((size) => <button key={size} className={`btn sm ${teamSize === size ? "gold" : "ghost"}`} onClick={() => setTeamSize(size)}>{size}v{size}</button>)}
-              </div>
-              <button className="btn gold big" onClick={() => { setOnlineRole("host"); setPvpDialog(false); setMatchRoom(null); goScreen("loadout"); }}>Create a room</button>
-              <label className="room-entry">Room code<input value={joinCode} maxLength={8} autoCapitalize="characters" autoComplete="off" spellCheck={false} onChange={(e) => setJoinCode(e.target.value.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, ""))} placeholder="8-CHARACTER CODE" /></label>
-              <button className="btn big" disabled={joinCode.length !== 8} onClick={() => { setOnlineRole("guest"); setPvpDialog(false); setMatchRoom(null); goScreen("loadout"); }}>Join room</button>
+            <h2>{teamSize}v{teamSize} Online PvP</h2>
+            <p className="hint">Squad rooms pair one human player on each side; AI fills the remaining team slots.</p>
+            {pvpView === "choose" && <div className="modal-btns">
+              <button className="btn gold big" onClick={() => { setPvpView("join"); setMatchError(""); }}>Join a room</button>
+              <button className="btn big" onClick={() => { setPvpView("create"); setMatchError(""); }}>Create a room</button>
               <button className="btn ghost" onClick={() => setPvpDialog(false)}>Cancel</button>
-            </div>
+            </div>}
+            {pvpView === "join" && <div className="modal-btns">
+              <button className="btn ghost sm lobby-back" onClick={() => { setPvpView("choose"); setMatchError(""); }}>‹ Back</button>
+              <div className="lobby-heading"><b>PUBLIC {teamSize}v{teamSize} ROOMS</b><button className="btn ghost sm" onClick={() => setRoomRefresh((n) => n + 1)}>{roomsLoading ? "Refreshing…" : "Refresh"}</button></div>
+              <div className="public-room-list">
+                {publicRooms.length === 0 ? <p className="hint">{roomsLoading ? "Looking for open rooms…" : "No public rooms are open right now."}</p> : publicRooms.map((room) => <div className="public-room" key={room.code}><span><b>{room.teamSize}v{room.teamSize} ROOM</b><small>Code {room.code}</small></span><button className="btn sm gold" onClick={() => { setJoinCode(room.code); setOnlineRole("guest"); setPvpDialog(false); setMatchRoom(null); goScreen("loadout"); }}>Join</button></div>)}
+              </div>
+              <label className="room-entry">PRIVATE ROOM CODE<input value={joinCode} maxLength={8} autoCapitalize="characters" autoComplete="off" spellCheck={false} onChange={(e) => setJoinCode(e.target.value.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, ""))} placeholder="8-CHARACTER CODE" /></label>
+              <button className="btn big" disabled={joinCode.length !== 8} onClick={() => { setOnlineRole("guest"); setPvpDialog(false); setMatchRoom(null); goScreen("loadout"); }}>Join private room</button>
+            </div>}
+            {pvpView === "create" && <div className="modal-btns">
+              <button className="btn ghost sm lobby-back" onClick={() => setPvpView("choose")}>‹ Back</button>
+              <p className="hint">Choose who can see your room. You’ll select your spells before it opens.</p>
+              <div className="room-visibility">
+                <button className={`btn ${roomVisibility === "public" ? "gold" : "ghost"}`} onClick={() => setRoomVisibility("public")}>Public room<small>Listed for {teamSize}v{teamSize} players</small></button>
+                <button className={`btn ${roomVisibility === "private" ? "gold" : "ghost"}`} onClick={() => setRoomVisibility("private")}>Private room<small>Invite others with a code</small></button>
+              </div>
+              <button className="btn gold big" onClick={() => { setOnlineRole("host"); setPvpDialog(false); setMatchRoom(null); goScreen("loadout"); }}>Continue to loadout</button>
+            </div>}
             {matchError && <p className="hint error">{matchError}</p>}
           </div>
         </div>
@@ -679,11 +730,13 @@ export default function Game() {
       {teamDialog && screen === "menu" && (
         <div className="overlay">
           <div className="modal panel pvp-modal">
-            <h2>Squad Battle</h2>
-            <p className="hint">Fight a full AI squad. You control one mage; your teammates are AI allies.</p>
+            <h2>Squad Battles</h2>
+            <p className="hint">Choose an AI battle or enter online matchmaking. Online squads pair two human players and use AI teammates for the remaining slots.</p>
             <div className="modal-btns">
-              <button className="btn gold big" onClick={() => { setOnlineRole(null); setTeamSize(2); setTeamDialog(false); openLoadout(); }}>Enter 2v2</button>
-              <button className="btn big" onClick={() => { setOnlineRole(null); setTeamSize(3); setTeamDialog(false); openLoadout(); }}>Enter 3v3</button>
+              <button className="btn gold big" onClick={() => { setOnlineRole(null); setTeamSize(2); setTeamDialog(false); openLoadout(); }}>AI 2v2</button>
+              <button className="btn big" onClick={() => { setOnlineRole(null); setTeamSize(3); setTeamDialog(false); openLoadout(); }}>AI 3v3</button>
+              <button className="btn big" onClick={() => { setTeamDialog(false); openPvp(2); }}>Online 2v2</button>
+              <button className="btn big" onClick={() => { setTeamDialog(false); openPvp(3); }}>Online 3v3</button>
               <button className="btn ghost" onClick={() => setTeamDialog(false)}>Cancel</button>
             </div>
           </div>
@@ -694,7 +747,7 @@ export default function Game() {
         <div className="overlay">
           <div className="modal panel pvp-modal">
             <h2>{matchRoom.host ? "Duel room" : "Joining duel"}</h2>
-            <p className="hint">{matchRoom.teamSize === 1 ? "Share this room code with your rival:" : `Share this ${matchRoom.teamSize}v${matchRoom.teamSize} squad room code with your rival. AI allies fill each team.`}</p>
+            <p className="hint">{matchRoom.isPublic ? "Public room · visible in the open room list. Share the code too if you like:" : "Private room · only players with this room code can join:"}{matchRoom.teamSize !== 1 && ` AI allies fill each ${matchRoom.teamSize}v${matchRoom.teamSize} squad.`}</p>
             <div className="room-code">{matchRoom.code}</div>
             <button className="btn sm" onClick={() => void navigator.clipboard.writeText(matchRoom.code).then(() => notify("Room code copied.", "good")).catch(() => notify("Select the room code above and copy it.", "bad"))}>Copy room code</button>
             <p className="hint">{matchRoom.state === "waiting" ? "Waiting for a player to join…" : matchRoom.state === "ready" ? "Rival joined. Starting duel…" : "Connecting to the arena…"}</p>

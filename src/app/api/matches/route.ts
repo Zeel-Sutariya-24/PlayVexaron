@@ -15,6 +15,7 @@ type MatchRow = {
   guest_loadout: SpellDef[];
   state: MatchState;
   team_size: 1 | 2 | 3;
+  is_public: boolean;
   input: { intent: Intent; yaw: number; pitch: number; seq: number } | null;
   snapshot: string | null;
   host_seen: Date;
@@ -37,12 +38,15 @@ function ensureTable() {
     host_seen timestamptz NOT NULL DEFAULT now(),
     guest_seen timestamptz,
     team_size integer NOT NULL DEFAULT 1 CHECK (team_size IN (1, 2, 3)),
+    is_public boolean NOT NULL DEFAULT false,
     updated_at timestamptz NOT NULL DEFAULT now()
   );
   ALTER TABLE arcana_matches ADD COLUMN IF NOT EXISTS host_seen timestamptz NOT NULL DEFAULT now();
   ALTER TABLE arcana_matches ADD COLUMN IF NOT EXISTS guest_seen timestamptz;
   ALTER TABLE arcana_matches ADD COLUMN IF NOT EXISTS team_size integer NOT NULL DEFAULT 1;
+  ALTER TABLE arcana_matches ADD COLUMN IF NOT EXISTS is_public boolean NOT NULL DEFAULT false;
   CREATE INDEX IF NOT EXISTS arcana_matches_updated_at_idx ON arcana_matches (updated_at);
+  CREATE INDEX IF NOT EXISTS arcana_matches_public_waiting_idx ON arcana_matches (team_size, updated_at DESC) WHERE is_public = true AND state = 'waiting';
   `).catch((error) => {
     tableReady = null;
     throw error;
@@ -103,6 +107,7 @@ function toMatchInfo(row: MatchRow, peer: string) {
     peer,
     state: row.state,
     teamSize: row.team_size,
+    isPublic: row.is_public,
     host,
     opponentLoadout: host ? row.guest_loadout : row.host_loadout,
     input: host ? row.input ?? undefined : undefined,
@@ -117,7 +122,7 @@ async function roomFor(code: string, peer: string) {
        guest_seen = CASE WHEN guest_peer = $2 THEN now() ELSE guest_seen END
      WHERE code = $1 AND (host_peer = $2 OR guest_peer = $2)
        AND updated_at > now() - interval '30 minutes'
-     RETURNING code, host_peer, guest_peer, host_loadout, guest_loadout, state, input, snapshot, host_seen, guest_seen, team_size`,
+     RETURNING code, host_peer, guest_peer, host_loadout, guest_loadout, state, input, snapshot, host_seen, guest_seen, team_size, is_public`,
     [code, peer],
   );
   return result.rows[0] ?? null;
@@ -143,18 +148,31 @@ export async function POST(req: Request) {
     const peer = typeof body.peer === "string" && body.peer.length <= 80 ? body.peer : "";
     if (!peer) return failure("Missing player session.", 400);
 
+    if (body.action === "list") {
+      const teamSize = body.teamSize === 2 || body.teamSize === 3 ? body.teamSize : 1;
+      const result = await pool.query<{ code: string; team_size: 1 | 2 | 3; updated_at: Date }>(
+        `SELECT code, team_size, updated_at FROM arcana_matches
+         WHERE is_public = true AND state = 'waiting' AND guest_peer IS NULL AND team_size = $1
+           AND updated_at > now() - interval '30 minutes'
+         ORDER BY updated_at DESC LIMIT 30`,
+        [teamSize],
+      );
+      return Response.json({ rooms: result.rows.map((room) => ({ code: room.code, teamSize: room.team_size, updatedAt: room.updated_at })) }, { headers: { "cache-control": "no-store" } });
+    }
+
     if (body.action === "create") {
       if (!validLoadout(body.loadout)) return failure("Choose exactly five spells first.", 400);
       const teamSize = body.teamSize === 2 || body.teamSize === 3 ? body.teamSize : 1;
+      const isPublic = body.isPublic === true;
       await pool.query("DELETE FROM arcana_matches WHERE updated_at < now() - interval '30 minutes'");
       for (let attempt = 0; attempt < 4; attempt++) {
         const code = Array.from({ length: 8 }, () => alphabet[randomInt(alphabet.length)]).join("");
         const inserted = await pool.query<MatchRow>(
-          `INSERT INTO arcana_matches (code, host_peer, host_loadout, state, host_seen, team_size)
-           VALUES ($1, $2, $3::jsonb, 'waiting', now(), $4)
+          `INSERT INTO arcana_matches (code, host_peer, host_loadout, state, host_seen, team_size, is_public)
+           VALUES ($1, $2, $3::jsonb, 'waiting', now(), $4, $5)
            ON CONFLICT (code) DO NOTHING
-           RETURNING code, host_peer, guest_peer, host_loadout, guest_loadout, state, input, snapshot, host_seen, guest_seen, team_size`,
-          [code, peer, JSON.stringify(body.loadout), teamSize],
+           RETURNING code, host_peer, guest_peer, host_loadout, guest_loadout, state, input, snapshot, host_seen, guest_seen, team_size, is_public`,
+          [code, peer, JSON.stringify(body.loadout), teamSize, isPublic],
         );
         if (inserted.rows[0]) return Response.json(toMatchInfo(inserted.rows[0], peer), { headers: { "cache-control": "no-store" } });
       }
@@ -172,7 +190,7 @@ export async function POST(req: Request) {
          WHERE code = $1 AND state = 'waiting' AND host_peer <> $2
            AND updated_at > now() - interval '30 minutes'
          AND team_size = $4
-         RETURNING code, host_peer, guest_peer, host_loadout, guest_loadout, state, input, snapshot, host_seen, guest_seen, team_size`,
+         RETURNING code, host_peer, guest_peer, host_loadout, guest_loadout, state, input, snapshot, host_seen, guest_seen, team_size, is_public`,
         [code, peer, JSON.stringify(body.loadout), teamSize],
       );
       if (joined.rows[0]) return Response.json(toMatchInfo(joined.rows[0], peer), { headers: { "cache-control": "no-store" } });
@@ -199,7 +217,7 @@ export async function POST(req: Request) {
       const started = await pool.query<MatchRow>(
         `UPDATE arcana_matches SET state = 'active', updated_at = now()
          WHERE code = $1 AND host_peer = $2 AND state = 'ready'
-         RETURNING code, host_peer, guest_peer, host_loadout, guest_loadout, state, input, snapshot, host_seen, guest_seen, team_size`,
+         RETURNING code, host_peer, guest_peer, host_loadout, guest_loadout, state, input, snapshot, host_seen, guest_seen, team_size, is_public`,
         [code, peer],
       );
       if (!started.rows[0]) return failure("The room changed before the duel could start.", 409);
@@ -213,7 +231,7 @@ export async function POST(req: Request) {
         `UPDATE arcana_matches SET snapshot = $3, updated_at = now(), host_seen = now()
          WHERE code = $1 AND host_peer = $2 AND state = 'active'
            AND guest_seen > now() - interval '8 seconds'
-         RETURNING code, host_peer, guest_peer, host_loadout, guest_loadout, state, input, snapshot, host_seen, guest_seen, team_size`,
+         RETURNING code, host_peer, guest_peer, host_loadout, guest_loadout, state, input, snapshot, host_seen, guest_seen, team_size, is_public`,
         [code, peer, body.snapshot],
       );
       if (!synced.rows[0]) {
@@ -239,7 +257,7 @@ export async function POST(req: Request) {
          WHERE code = $1 AND guest_peer = $2 AND state = 'active'
            AND host_seen > now() - interval '8 seconds'
            AND (input IS NULL OR (input->>'seq')::bigint < $6::bigint)
-         RETURNING code, host_peer, guest_peer, host_loadout, guest_loadout, state, input, snapshot, host_seen, guest_seen, team_size`,
+         RETURNING code, host_peer, guest_peer, host_loadout, guest_loadout, state, input, snapshot, host_seen, guest_seen, team_size, is_public`,
         [code, peer, JSON.stringify(intent), yaw, Math.max(-1.1, Math.min(1.1, pitch)), seq],
       );
       const current = synced.rows[0] ?? await roomFor(code, peer);

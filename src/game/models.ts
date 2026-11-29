@@ -419,8 +419,9 @@ export class MageModel {
   private eyeMat: THREE.MeshBasicMaterial;
 
   constructor(accent: number) {
-    const robeMat = new THREE.MeshStandardMaterial({ color: 0x273744, roughness: 0.68, metalness: 0.08, emissive: 0x07131c, side: THREE.DoubleSide });
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0x9ab1bc, metalness: 0.76, roughness: 0.24, emissive: 0x102630, emissiveIntensity: 0.4 });
+    const ember = accent === 0xff3b30;
+    const robeMat = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.68, metalness: 0.12, emissive: ember ? 0x210609 : 0x06142a, side: THREE.DoubleSide });
+    const trimMat = new THREE.MeshStandardMaterial({ color: ember ? 0xff6a61 : 0x56aaff, metalness: 0.72, roughness: 0.26, emissive: accent, emissiveIntensity: 0.24 });
     const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9a98a, roughness: 0.8 });
     const hatMat = new THREE.MeshStandardMaterial({ color: 0x111e28, roughness: 0.48, metalness: 0.16, emissive: 0x050a0e });
     for (const m of [robeMat, skinMat, hatMat]) this.flashMats.push({ m, base: m.emissive.clone() });
@@ -453,7 +454,7 @@ export class MageModel {
     const hood = new THREE.Mesh(new THREE.SphereGeometry(0.29, 36, 28, 0, Math.PI * 2, 0, Math.PI * 0.58), hatMat);
     hood.scale.set(1.2, 1.08, 1.08);
     hood.position.set(0, 1.78, 0.035);
-    const visorMat = new THREE.MeshStandardMaterial({ color: 0x163b49, emissive: 0x11748b, emissiveIntensity: 0.45, metalness: 0.58, roughness: 0.22 });
+    const visorMat = new THREE.MeshStandardMaterial({ color: ember ? 0x4b181d : 0x102b50, emissive: accent, emissiveIntensity: 0.45, metalness: 0.58, roughness: 0.22 });
     const visor = new THREE.Mesh(new THREE.SphereGeometry(0.17, 32, 20), visorMat);
     visor.scale.set(1.16, 0.28, 0.46);
     visor.position.set(0, 1.68, -0.145);
@@ -475,7 +476,7 @@ export class MageModel {
       sl.position.y = -0.26;
       const hand = new THREE.Mesh(new THREE.SphereGeometry(0.07, 24, 18), skinMat);
       hand.position.y = -0.56;
-      const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.16, 28, 20), new THREE.MeshStandardMaterial({ color: 0x405565, roughness: 0.3, metalness: 0.48, emissive: 0x0c1a22 }));
+      const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.16, 28, 20), new THREE.MeshStandardMaterial({ color: ember ? 0xa42b31 : 0x1c5a9b, roughness: 0.3, metalness: 0.48, emissive: ember ? 0x25070a : 0x07182c }));
       pauldron.scale.set(1.12, 0.72, 1.08);
       pauldron.position.y = -0.05;
       const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.016, 12, 32), trimMat);

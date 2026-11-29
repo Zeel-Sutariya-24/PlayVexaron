@@ -7,11 +7,18 @@ export interface MatchInfo {
   peer: string;
   state: MatchState;
   teamSize?: 1 | 2 | 3;
+  isPublic?: boolean;
   host: boolean;
   opponentLoadout?: SpellDef[];
   opponentName?: string;
   input?: { intent: Intent; yaw: number; pitch: number; seq: number };
   snapshot?: string;
+}
+
+export interface PublicRoom {
+  code: string;
+  teamSize: 1 | 2 | 3;
+  updatedAt: string;
 }
 
 async function request<T>(body: Record<string, unknown>): Promise<T> {
@@ -23,8 +30,9 @@ async function request<T>(body: Record<string, unknown>): Promise<T> {
   return data as T;
 }
 
-export const createMatch = (peer: string, loadout: SpellDef[], teamSize: 1 | 2 | 3 = 1) => request<MatchInfo>({ action: "create", peer, loadout, teamSize });
+export const createMatch = (peer: string, loadout: SpellDef[], teamSize: 1 | 2 | 3 = 1, isPublic = false) => request<MatchInfo>({ action: "create", peer, loadout, teamSize, isPublic });
 export const joinMatch = (peer: string, code: string, loadout: SpellDef[], teamSize: 1 | 2 | 3 = 1) => request<MatchInfo>({ action: "join", peer, code, loadout, teamSize });
+export const listPublicMatches = (peer: string, teamSize: 1 | 2 | 3 = 1) => request<{ rooms: PublicRoom[] }>({ action: "list", peer, teamSize });
 export const pollMatch = (peer: string, code: string) => request<MatchInfo>({ action: "poll", peer, code });
 export const startMatch = (peer: string, code: string) => request<MatchInfo>({ action: "start", peer, code });
 export const syncAsHost = (peer: string, code: string, snapshot: string) =>

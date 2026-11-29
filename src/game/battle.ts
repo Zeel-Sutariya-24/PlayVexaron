@@ -65,6 +65,8 @@ export interface HudSnap {
   teamSize: 1 | 2 | 3;
   alliesAlive: number;
   enemiesAlive: number;
+  playerFaction: string;
+  enemyFaction: string;
 }
 
 export interface EndInfo {
@@ -182,6 +184,8 @@ export class BattleSession implements SceneModule {
   private arena: Arena;
   private mage: MageModel;
   private squadMages: MageModel[] = [];
+  private playerAccent = 0xff3b30;
+  private enemyAccent = 0x168cff;
   private rig: BookRig;
   private projVis = new Map<number, ProjVis>();
   private wallVis = new Map<number, WallVis>();
@@ -237,6 +241,9 @@ export class BattleSession implements SceneModule {
       assist: o.online ? 0 : Math.max(diff.assist, o.touch ? 0.9 : 0),
       enemyName: o.online?.opponentName ?? diff.enemyName,
     });
+    const localTeamIsEmber = !o.online || o.online.host;
+    this.playerAccent = localTeamIsEmber ? 0xff3b30 : 0x168cff;
+    this.enemyAccent = localTeamIsEmber ? 0x168cff : 0xff3b30;
     this.ai = [...this.sim.enemyTeam, ...this.sim.playerTeam.slice(1)]
       .filter((actor) => !o.online || actor !== this.sim.enemy)
       .map((actor) => new AIController(this.sim, actor, this.sim.foeOf(actor), diff));
@@ -251,10 +258,10 @@ export class BattleSession implements SceneModule {
     this.scene.add(this.particles.points, this.rings.group);
     this.arena = buildArena(this.scene, this.particles, this.low);
 
-    this.mage = new MageModel(0xffd27a);
+    this.mage = new MageModel(this.enemyAccent);
     this.scene.add(this.mage.group);
     this.squadMages = [...this.sim.enemyTeam.slice(1), ...this.sim.playerTeam.slice(1)].map((actor, i) => {
-      const mage = new MageModel(actor.side === "enemy" ? 0xff8b5c : 0x9c7bff);
+      const mage = new MageModel(actor.side === "enemy" ? this.enemyAccent : this.playerAccent);
       mage.group.userData.actorId = actor.actorId;
       this.scene.add(mage.group);
       return mage;
@@ -370,6 +377,8 @@ export class BattleSession implements SceneModule {
       teamSize: s.playerTeam.length as 1 | 2 | 3,
       alliesAlive: s.playerTeam.filter((actor) => actor.alive && actor.hp > 0).length,
       enemiesAlive: s.enemyTeam.filter((actor) => actor.alive && actor.hp > 0).length,
+      playerFaction: this.playerAccent === 0xff3b30 ? "EMBER ORDER" : "FROSTBORN ALLIANCE",
+      enemyFaction: this.enemyAccent === 0xff3b30 ? "EMBER ORDER" : "FROSTBORN ALLIANCE",
     };
   }
 
@@ -1260,7 +1269,7 @@ export class BattleSession implements SceneModule {
     const spd = Math.hypot(en.vel.x, en.vel.z);
     const attuneOn = en.attuneT > 0 && en.attune.length > 0;
     const edef = en.cast ? en.loadout[en.cast.slot] : null;
-    const auraCol = edef ? edef.colors[0] : attuneOn ? (en.attune[0] === "fire" ? 0xff6a2b : en.attune[0] === "water" ? 0x38a8ff : en.attune[0] === "wind" ? 0xc4f6ff : 0x98d95a) : 0xffd27a;
+    const auraCol = edef ? edef.colors[0] : attuneOn ? (en.attune[0] === "fire" ? 0xff6a2b : en.attune[0] === "water" ? 0x38a8ff : en.attune[0] === "wind" ? 0xc4f6ff : 0x98d95a) : this.enemyAccent;
     mg.update(dt, {
       speed01: Math.min(1, spd / 7),
       charging: !!en.cast,
