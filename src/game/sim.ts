@@ -896,7 +896,10 @@ export class Sim {
     if (kind !== "splash") this.interrupt(victim);
     for (const e of def.effects) {
       if (kind === "splash" && e.id !== "burn" && e.id !== "wet") continue;
-      if (Math.random() < e.chance) this.applyStatus(victim, e.id, e.duration * (1 + 0.4 * cf), e.power * (1 + 0.3 * cf), side);
+      // Infused mana strengthens unreliable effects: at full charge every
+      // effect that can apply for this hit is guaranteed (100% chance).
+      const effectChance = e.chance + (1 - e.chance) * cf;
+      if (Math.random() < effectChance) this.applyStatus(victim, e.id, e.duration * (1 + 0.4 * cf), e.power * (1 + 0.3 * cf), side);
     }
     if (def.knock > 0 && kind !== "splash") {
       let kx = victim.pos.x - from.x;

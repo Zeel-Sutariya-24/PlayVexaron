@@ -70,11 +70,11 @@ export interface BandInfo {
 }
 
 export const BANDS: BandInfo[] = [
-  { id: "frozen", label: "Frozen", prefix: "Frozen", css: "#b8f0ff", desc: "Freezes and slows. Sturdier walls, but weaker, slower spells." },
-  { id: "chilled", label: "Chilled", prefix: "Chilled", css: "#7fd0ff", desc: "Chills targets. Walls frost nearby foes." },
-  { id: "temperate", label: "Temperate", prefix: "", css: "#d8cfff", desc: "Stable and efficient: cheapest mana cost." },
-  { id: "heated", label: "Heated", prefix: "Heated", css: "#ffb066", desc: "Burns targets. Faster and stronger, pricier mana." },
-  { id: "scorching", label: "Scorching", prefix: "Scorching", css: "#ff6a3d", desc: "Blazing power and fast recast. Walls sear attackers." },
+  { id: "frozen", label: "Frozen", prefix: "Frozen", css: "#b8f0ff", desc: "Reliable freezes and strong slows. Sturdier walls, with slightly less hit damage. Projectile speed is slower at the cold extreme." },
+  { id: "chilled", label: "Chilled", prefix: "Chilled", css: "#7fd0ff", desc: "Chills targets. Projectile speed rises as temperature approaches temperate; walls frost nearby foes." },
+  { id: "temperate", label: "Temperate", prefix: "", css: "#d8cfff", desc: "Fastest projectiles and cheapest mana cost. Stable effects." },
+  { id: "heated", label: "Heated", prefix: "Heated", css: "#ffb066", desc: "More hit damage and burn pressure. Projectile speed rises as temperature approaches temperate." },
+  { id: "scorching", label: "Scorching", prefix: "Scorching", css: "#ff6a3d", desc: "A modest hit boost with burn pressure. Projectile speed is slower at the hot extreme; hot walls sear attackers." },
 ];
 
 export function tempBand(temp: number): BandInfo {
@@ -202,9 +202,12 @@ export function buildSpell(spec: SpellSpec): SpellDef {
   const base = BASE[type];
   const has = (e: ElementId) => a === e || b === e;
 
-  const dmgMult = (1 + 0.3 * h) * combo.dmg;
-  const speedMult = (1 + 0.25 * h) * combo.speed;
-  const cdMult = (1 - 0.15 * h) * combo.cd;
+  // Temperature is a playstyle choice, not a strict hot-is-better slider:
+  // heat modestly boosts impact, while cold offers control. Projectile speed
+  // peaks symmetrically at temperate and falls toward either extreme.
+  const dmgMult = (1 + 0.12 * h) * combo.dmg;
+  const speedMult = (1 + 0.25 * (1 - ah)) * combo.speed;
+  const cdMult = combo.cd;
   const manaMult = (0.9 + 0.35 * ah) * combo.mana;
 
   const effects: SpellEffect[] = combo.effects.map((e) => ({ ...e }));
@@ -216,9 +219,9 @@ export function buildSpell(spec: SpellSpec): SpellDef {
       ex.chance = Math.min(1, Math.max(ex.chance, e.chance) + 0.1);
     } else effects.push(e);
   };
-  if (h >= 0.25) addEffect({ id: "burn", duration: 2 + 2 * h, power: 2 + 3 * h, chance: clamp(0.4 + 0.6 * h, 0, 1) });
+  if (h >= 0.25) addEffect({ id: "burn", duration: 1.5 + 1.5 * h, power: 1.2 + 1.3 * h, chance: clamp(0.3 + 0.45 * h, 0, 1) });
   if (h <= -0.25) addEffect({ id: "chill", duration: 2.5 + 2 * ah, power: 0.15 + 0.25 * ah, chance: clamp(0.5 + 0.5 * ah, 0, 1) });
-  if (h <= -0.75) addEffect({ id: "freeze", duration: 0.9 + 2 * (ah - 0.75), power: 1, chance: 0.22 + 0.5 * (ah - 0.75) });
+  if (h <= -0.75) addEffect({ id: "freeze", duration: 1 + 2.4 * (ah - 0.75), power: 1, chance: 0.45 + 1.08 * (ah - 0.75) });
   if (type === "slash") for (const e of effects) e.chance = Math.min(1, e.chance + 0.1);
 
   let zone: ZoneKind | null = combo.zone;

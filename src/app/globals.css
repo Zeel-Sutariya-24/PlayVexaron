@@ -1144,13 +1144,16 @@ h3 small {
 .charge-label {
   position: absolute;
   top: 36px;
-  left: -30px;
-  width: 60px;
+  left: -54px;
+  width: 108px;
   text-align: center;
   font-size: 0.75rem;
   color: #ffd27a;
   text-shadow: 0 1px 3px #000;
 }
+.charge-label b,
+.charge-label small { display: block; }
+.charge-label small { margin-top: 2px; color: #fff; font: 800 0.48rem var(--sans); letter-spacing: .08em; }
 .hitmark {
   position: absolute;
   left: -14px;

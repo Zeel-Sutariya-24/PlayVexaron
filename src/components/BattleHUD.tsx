@@ -95,7 +95,7 @@ export default function BattleHUD({ hud, touch, online = false, onlineHost = fal
         <div className={`ring ${hud.charging ? "on" : ""} ${hud.charge >= 0.99 ? "full" : ""}`} style={{ background: ringBg }} />
         <div className="dot" />
         <div key={"m" + hud.lastHit} className={`hitmark ${hud.lastHit ? "go" : ""}`} />
-        {selSlot && hud.charging && <div className="charge-label">{Math.round(hud.charge * 100)}%</div>}
+        {selSlot && hud.charging && <div className="charge-label"><b>{Math.round(hud.charge * 100)}%</b><small>{hud.charge >= 0.99 ? "100% PROC CHANCE" : "EFFECT CHANCE ↑"}</small></div>}
       </div>
 
       <div className="toasts">
@@ -191,7 +191,7 @@ export default function BattleHUD({ hud, touch, online = false, onlineHost = fal
             </div>
             <MusicVolumeControl compact value={musicVolume} onChange={onMusicVolume} />
             <p className="hint">
-              Charge spells up to 3s for power (costs extra mana). Dodge with Space. Elemental wheel: Water › Fire › Earth › Wind › Water.
+              Charge spells up to 3s for power and higher effect chance; a full charge raises applicable effects to 100% proc chance. Dodge with Space. Elemental wheel: Water › Fire › Earth › Wind › Water.
             </p>
           </div>
         </div>
